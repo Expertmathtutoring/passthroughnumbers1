@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>Minecraft Car Racing Numbers Game</title>
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<style>
+  body { font-family: Minecraft, 'Segoe UI', Arial, sans-serif; background: #9edfa3; margin: 0; text-align: center;}
+  h1 { color: #388e3c; margin: 28px 0 10px 0; }
+  .track { display: flex; justify-content: center; align-items: center; margin: 34px auto 18px auto;}
+  .checkpoint {
+    width: 56px; height: 56px; margin: 0 3px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+    background: #b0d486; box-shadow: 1px 1px 5px #2e46334d; font-size: 1.2em; font-weight: bold; position: relative;
+    border: 3px solid #46ad18; color: #217337;
+    transition: background .2s, border-color .2s, color .2s;
+    overflow: hidden;
+  }
+  .checkpoint.blank { color: transparent !important; }
+  .current { background: #80cbff!important; border-color: #2273a5!important; }
+  .finish { background: #fbc02d!important; border: 3px solid #a6780d; color: #623a05; }
+  .cartooncar {
+    position: absolute;
+    left: 6px; top: 6px;
+    width: 44px; height: 32px;
+    pointer-events: none;
+    z-index: 1;
+    transition: left .4s, top .4s;
+  }
+  #challenge { font-size: 1.16em; margin-top: 10px; margin-bottom: 16px;}
+  #feedback { font-size: 1.18em; margin-top: 15px; font-weight: bold;}
+  #answersArea { margin: 18px auto; display: flex; justify-content: center;}
+  .answerTile {
+    width: 58px; height: 58px; margin: 0 13px; background: #7edc7a; border: 3px solid #217337; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center; font-size: 1.22em; font-weight: bold; cursor: pointer;
+    user-select: none;
+    color: #217337;
+    position: relative;
+    transition: background .2s, border-color .2s;
+  }
+  .answerTile:hover { background: #bbffab; border-color: #fbc02d;}
+  .selectedCorrect { background: #eafaf1; border-color: #27ae60!important;}
+  .selectedIncorrect { background: #faeaea; border-color: #e74c3c!important;}
+  #celebrate { font-size: 1.35em; color: #fbc02d; margin-top: 18px;}
+  button { margin: 14px 6px 0 6px; padding: 7px 22px; font-size: 1.04em; background: #388e3c; color: #fff; border: none; border-radius: 6px; cursor: pointer;}
+  button:hover { background: #255134;}
+  @media (max-width:700px) {
+    .checkpoint { width: 32px; height: 32px; font-size: .9em;}
+    .cartooncar { width: 24px; height: 16px; left: 4px; top: 4px;}
+    .car { top: 12px; left: 2px; font-size: 1em;}
+    #challenge { font-size: .98em;}
+    .answerTile { width: 33px; height: 33px; margin: 0 7px; font-size: .97em;}
+  }
+</style>
+</head>
+<body>
+
+<h1>Minecraft Car Racing: Numbers Game</h1>
+<div class="track" id="raceTrack"></div>
+<div id="challenge"></div>
+<div id="answersArea"></div>
+<div id="feedback"></div>
+<div id="celebrate"></div>
+<button id="restartBtn">Restart</button>
+
+<!-- SVG cartoon car symbol to clone in the track: hidden template -->
+<svg id="cartoonCarSVG" style="display:none;" viewBox="0 0 44 32" width="44" height="32">
+  <rect x="8" y="15" width="28" height="10" fill="#387ef2" stroke="#133660" stroke-width="2"/>
+  <rect x="16" y="8" width="14" height="10" fill="#5ad652" stroke="#247220" stroke-width="2"/>
+  <ellipse cx="14" cy="27" rx="6" ry="4" fill="#444" stroke="#888" stroke-width="1.2"/>
+  <ellipse cx="30" cy="27" rx="6" ry="4" fill="#444" stroke="#888" stroke-width="1.2"/>
+  <circle cx="14" cy="27" r="2" fill="#fff"/>
+  <circle cx="30" cy="27" r="2" fill="#fff"/>
+  <rect x="18" y="12" width="8" height="4" fill="#fff" stroke="#bbb" stroke-width="1"/>
+</svg>
+
+<script>
+const NUM_CHECKPOINTS = 8;
+let checkpoints = [];
+let revealed = [];
+let currentPos = 0;
+let celebrateShown = false;
+
+function randomInt(min, max) {
+  return Math.floor(Math.random() * (max - min + 1)) + min;
+}
+
+// Generate random distinct numbers for checkpoints
+function genCheckpoints() {
+  checkpoints = [];
+  revealed = [];
+  let used = {};
+  while(checkpoints.length < NUM_CHECKPOINTS) {
+    let n = randomInt(1, 30);
+    if(!used[n]) {
+      checkpoints.push(n);
+      used[n] = true;
+      revealed.push(false);
+    }
+  }
+}
+
+function renderTrack() {
+  const track = document.getElementById('raceTrack');
+  track.innerHTML = '';
+
+  for(let i = 0; i < NUM_CHECKPOINTS; i++) {
+    const cp = document.createElement('div');
+    cp.className = 'checkpoint';
+    if(!revealed[i]) cp.classList.add('blank');
+    if(i === currentPos) cp.classList.add('current');
+    if(i === NUM_CHECKPOINTS-1) cp.classList.add('finish');
+    cp.innerHTML = revealed[i] ? checkpoints[i] : "";
+
+    // Add moving cartoon car only at the current checkpoint
+    if(i === currentPos) {
+      const svg = document.getElementById('cartoonCarSVG').cloneNode(true);
+      svg.style.display = "block";
+      svg.classList.add("cartooncar");
+      cp.appendChild(svg);
+    }
+
+    track.appendChild(cp);
+  }
+}
+
+// Each challenge: pick a question about the current checkpoint number
+function renderChallenge() {
+  if(currentPos >= NUM_CHECKPOINTS) {
+    if(!celebrateShown) {
+      document.getElementById('challenge').textContent = '';
+      document.getElementById('answersArea').innerHTML = '';
+      document.getElementById('feedback').textContent = '';
+      document.getElementById('celebrate').innerHTML =
+        '🏁 <b>You passed all checkpoints!</b> 🎉<br>Click Restart to play again.';
+      celebrateShown = true;
+    }
+    return;
+  }
+  celebrateShown = false;
+  const n = checkpoints[currentPos];
+  // Generate a simple math question with n as an answer
+  let a, b, op, question, ans;
+  if(currentPos % 2 === 0 || n <= 7) { // Addition
+    a = randomInt(0, n);
+    b = n - a;
+    op = '+';
+    question = `${a} + ${b}`;
+    ans = a + b;
+  } else if(n > 1) { // Subtraction
+    a = randomInt(n, n+12);
+    b = a - n;
+    op = '-';
+    question = `${a} - ${b}`;
+    ans = a - b;
+  } else { // Just ask for the number
+    question = `What number is at this checkpoint?`;
+    ans = n;
+  }
+
+  document.getElementById('challenge').innerHTML =
+    `Checkpoint ${currentPos+1}: What is <b>${question}</b>? Click the correct answer below!`;
+
+  // Provide 3 answer choices: correct and 2 distractors
+  let answers = [ans];
+  while(answers.length < 3) {
+    let fake = ans + randomInt(-5,5);
+    if(fake !== ans && !answers.includes(fake) && fake >= 0) answers.push(fake);
+  }
+  answers = answers.sort(()=>Math.random()-0.5);
+
+  const answersArea = document.getElementById('answersArea');
+  answersArea.innerHTML = '';
+  answers.forEach(val => {
+    const tile = document.createElement('div');
+    tile.className = 'answerTile';
+    tile.textContent = val;
+    tile.onclick = () => checkAnswer(val, ans, tile);
+    answersArea.appendChild(tile);
+  });
+
+  document.getElementById('feedback').textContent = '';
+  document.getElementById('celebrate').textContent = '';
+}
+
+function checkAnswer(selected, actual, tile) {
+  // Clear previous highlights
+  document.querySelectorAll('.answerTile').forEach(t => {
+    t.classList.remove('selectedCorrect', 'selectedIncorrect');
+  });
+
+  if(selected === actual) {
+    tile.classList.add('selectedCorrect');
+    document.getElementById('feedback').textContent = '✅ Correct! The checkpoint number is now revealed. Your car moves forward.';
+    revealed[currentPos] = true;
+    setTimeout(() => {
+      currentPos++;
+      renderTrack();
+      renderChallenge();
+    }, 900);
+  } else {
+    tile.classList.add('selectedIncorrect');
+    document.getElementById('feedback').textContent = '❌ Incorrect. Try again!';
+  }
+}
+
+document.getElementById('restartBtn').onclick = () => {
+  genCheckpoints();
+  currentPos = 0;
+  celebrateShown = false;
+  renderTrack();
+  renderChallenge();
+  document.getElementById('celebrate').textContent = '';
+};
+
+window.onload = () => {
+  genCheckpoints();
+  currentPos = 0;
+  celebrateShown = false;
+  renderTrack();
+  renderChallenge();
+};
+</script>
+</body>
+</html>
